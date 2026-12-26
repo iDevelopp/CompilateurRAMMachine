@@ -1,0 +1,10 @@
+obj/
+bin/
+*.ram
+!lib/RAM_OS.ram
+*.aux
+*.log
+*.out
+*.dSYM/
+__pycache__/
+.DS_Store

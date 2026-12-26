@@ -1,16 +1,11 @@
 #ifndef SEMANTIC_H
 #define SEMANTIC_H
 
-#include "ts.h"
 #include "asa.h"
-#include "codegen.h"
+#include "ts.h"
 
-void semantic(asa *p);
-void semantic_NB(asa * p);
-void semantic_OP(asa * p);
-void semantic_DECLA_VAR(asa* p);
-
-
-extern table_symb TABLE_SYMBOLES;
+/* Déclare les variables, vérifie qu'elles existent et fixe leur adresse.
+ * Retourne le nombre d'erreurs, chacune étant affichée sur stderr. */
+int semantic(asa *p, const char *srcname);
 
 #endif

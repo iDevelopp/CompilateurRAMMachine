@@ -1,0 +1,15 @@
+// -1, 0 ou 1 selon le signe de l'entier lu
+PROGRAMME()
+VAR x
+DEBUT
+	x <- LIRE()
+	SI x > 0 ALORS
+	   ECRIRE(1)
+	SINON
+	   SI x = 0 ALORS
+	      ECRIRE(0)
+	   SINON
+	      ECRIRE(0 - 1)
+	   FSI
+	FSI
+FIN

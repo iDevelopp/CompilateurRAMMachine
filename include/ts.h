@@ -6,8 +6,8 @@
 #include <string.h>
 
 #define ID_SIZE_MAX 32
-#define MAX(X,Y) (X)>(Y)?(X):(Y)
-#define MIN(X,Y) (X)<(Y)?(X):(Y)
+#define MAX(X,Y) ((X)>(Y)?(X):(Y))
+#define MIN(X,Y) ((X)<(Y)?(X):(Y))
 
 #define TAB      "           "
 #define CONTEXTE "| CONTEXTE |"
@@ -22,6 +22,11 @@
 #define MIN_SIZE 10
 
 enum  { ENTIER=0, TABLEAU, POINTEUR, FONCTION};
+
+#define TYPE_ENTIER  'e'
+#define TYPE_TABLEAU 't'
+#define TYPE_PTR     'p'
+#define TYPE_FCT     'f'
 
 typedef struct symbole{
   char id[ID_SIZE_MAX];

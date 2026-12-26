@@ -15,12 +15,13 @@ static const char str_field[][ID_SIZE_MAX] = {IDE,TYPE,ADR,SIZE};
  */
 table_symb ts_init_table(char *context_name){
   table_symb table = NULL;
-  if ( (table = calloc(sizeof(contexte),1)) == NULL ){
+  table = calloc(1,sizeof(contexte));
+  if ( table == NULL ){
     fprintf(stderr,"[ts_init_table]  impossible d'initialiser la table de symbole\n");
     exit(1);
   }
   
-  strcpy(table->name,context_name);
+  snprintf(table->name, sizeof(table->name), "%s", context_name);
   table->liste_symbole = NULL;
   table->next = NULL;
 
@@ -59,9 +60,9 @@ contexte * ts_ajouter_contexte(table_symb  table, char *context_name){
   }
 
   // sinon on cree le contexte et on l'initialise
-  context->next = calloc(sizeof(contexte),1);
+  context->next = calloc(1,sizeof(contexte));
   context = context->next;
-  strcpy(context->name,context_name);
+  snprintf(context->name, sizeof(context->name), "%s", context_name);
   context->liste_symbole = NULL;
   context->next = NULL;
   return context;
@@ -154,10 +155,10 @@ symbole * ts_ajouter_identificateur(table_symb  table, char *context_name, char 
 
   // La liste de symbole est vide
   if (context->liste_symbole == NULL){
-    symbole * symb = (context->liste_symbole = calloc(sizeof(symbole), 1));
-    strcpy(symb->id, id);
+    symbole * symb = (context->liste_symbole = calloc(1, sizeof(symbole)));
+    snprintf(symb->id, sizeof(symb->id), "%s", id);
     symb->type = type;
-    symb->size = 1;
+    symb->size = size;
     symb->next = NULL;
     return symb;
   }
@@ -175,15 +176,21 @@ symbole * ts_ajouter_identificateur(table_symb  table, char *context_name, char 
   }
 
   symb = prev;
-  symb = (symb->next = calloc(sizeof(symbole), 1));
-  strcpy(symb->id, id);
+  symb = (symb->next = calloc(1, sizeof(symbole)));
+  snprintf(symb->id, sizeof(symb->id), "%s", id);
   symb->type = type;
-  symb->size = 1;
+  symb->size = size;
   symb->next = NULL;
   
   return symb;
 }
 
+
+/* concatène `texte` à `buffer` sans dépasser `taille` octets */
+static void ajouter(char *buffer, size_t taille, const char *texte){
+  size_t longueur = strlen(buffer);
+  snprintf(buffer + longueur, taille - longueur, "%s", texte);
+}
 
 /*
  * FUNCTION: ts_print
@@ -201,11 +208,11 @@ void print_context(contexte * context, int size){
   char line[256]="";
 
   int taille = MIN(MIN_SIZE, size)*4;
-  int center_l = taille+strlen(context->name)/2+2;
-  int center_r = taille-strlen(context->name)/2+1;
-  sprintf(buffer, CONTEXTE "%*s%*s|", center_l, context->name , center_r, "");
+  int center_l = taille+(int)strlen(context->name)/2+2;
+  int center_r = taille-(int)strlen(context->name)/2+1;
+  snprintf(buffer, sizeof(buffer), CONTEXTE "%*s%*s|", center_l, context->name , center_r, "");
 
-  for (int i=0; i<strlen(buffer); i++)line[i]='-';
+  for (size_t i=0; i<strlen(buffer); i++)line[i]='-';
   
   printf(BR "%s\n%s\n%s\n" RB, line,buffer, line);
 }
@@ -217,22 +224,22 @@ void print_liste_symbole(symbole * symb, int size){
   
 
   for (int i=0; i<4; i++){
-    int center_l = taille+strlen(str_field[i])/2;
-    int center_r = taille-strlen(str_field[i])/2;
-    sprintf(temp, BR "%*s" RB "%*s|", center_l, str_field[i] , center_r, "");
-    strcat(buffer,temp);
+    int center_l = taille+(int)strlen(str_field[i])/2;
+    int center_r = taille-(int)strlen(str_field[i])/2;
+    snprintf(temp, sizeof(temp), BR "%*s" RB "%*s|", center_l, str_field[i] , center_r, "");
+    ajouter(buffer, sizeof(buffer), temp);
   }
   
   //On retranche 4*(strlen(BR)+strlen(RB)) pour prendre en compte les ANSI Escape Sequences 
-  for (int i=0; i<strlen(buffer)-4*(strlen(BR)+strlen(RB)); i++)line[i+1]='-';
+  for (size_t i=0; i<strlen(buffer)-4*(strlen(BR)+strlen(RB)); i++)line[i+1]='-';
 
  
   printf("%s|%s\n", TAB, buffer);
   
   while (symb != NULL){
-    int center_l = taille+strlen(symb->id)/2;
-    int center_r = taille-strlen(symb->id)/2;
-    int type;
+    int center_l = taille+(int)strlen(symb->id)/2;
+    int center_r = taille-(int)strlen(symb->id)/2;
+    int type = ENTIER;
     switch (symb->type){
     case 'e':
       type = ENTIER;
@@ -250,10 +257,10 @@ void print_liste_symbole(symbole * symb, int size){
       break;
     }
     buffer[0] = '\0';
-    sprintf(temp,"%*s%*s|", center_l, symb->id, center_r, ""); strcat(buffer,temp);
-    sprintf(temp,"%*s%*s|", 2*taille-1, str_type[type],1 ,""); strcat(buffer,temp);
-    sprintf(temp,"%*d%*s|", 2*taille-1, symb->adr,1 ,""); strcat(buffer,temp);
-    sprintf(temp,"%*d%*s|", 2*taille-1, symb->size,1 ,""); strcat(buffer,temp);
+    snprintf(temp, sizeof(temp), "%*s%*s|", center_l, symb->id, center_r, ""); ajouter(buffer, sizeof(buffer), temp);
+    snprintf(temp, sizeof(temp), "%*s%*s|", 2*taille-1, str_type[type],1 ,""); ajouter(buffer, sizeof(buffer), temp);
+    snprintf(temp, sizeof(temp), "%*d%*s|", 2*taille-1, symb->adr,1 ,""); ajouter(buffer, sizeof(buffer), temp);
+    snprintf(temp, sizeof(temp), "%*d%*s|", 2*taille-1, symb->size,1 ,""); ajouter(buffer, sizeof(buffer), temp);
     printf(TAB "%s\n%s|%s\n", line, TAB, buffer);
     symb = symb->next;
     }
@@ -268,11 +275,11 @@ void ts_print(table_symb  table){
   contexte * context = table;
   int  max_id_size = 0;
   while (context != NULL){
-    max_id_size = MAX( (max_id_size), strlen(context->name) );
+    max_id_size = MAX( (max_id_size), (int)strlen(context->name) );
     // on recherche l'id le plus long
     symbole * symb = context->liste_symbole;
     while ( symb != NULL ){
-      max_id_size = MAX( (max_id_size), strlen(symb->id) );
+      max_id_size = MAX( (max_id_size), (int)strlen(symb->id) );
       symb = symb->next;
     }
     context = context->next;
