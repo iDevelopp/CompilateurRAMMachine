@@ -36,6 +36,11 @@ static void test_table_symboles(void) {
   CHECK(ts_ajouter_identificateur(t, "global", "x", TYPE_ENTIER, 1) == x);
   CHECK(ts_ajouter_contexte(t, "f") == ts_rechercher_contexte(t, "f"));
 
+  /* un nom trop long est tronqué, il ne déborde pas sur les champs voisins */
+  symbole *l = ts_ajouter_identificateur(t, "global", "un_identificateur_bien_plus_long_que_la_limite",
+                                         TYPE_ENTIER, 1);
+  CHECK(strlen(l->id) == ID_SIZE_MAX - 1 && l->type == TYPE_ENTIER && l->next == NULL);
+
   ts_print(t);
   ts_print(NULL);
   ts_free_table(t);

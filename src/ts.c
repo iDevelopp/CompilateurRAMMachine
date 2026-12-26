@@ -21,7 +21,7 @@ table_symb ts_init_table(char *context_name){
     exit(1);
   }
   
-  strcpy(table->name,context_name);
+  snprintf(table->name, sizeof(table->name), "%s", context_name);
   table->liste_symbole = NULL;
   table->next = NULL;
 
@@ -62,7 +62,7 @@ contexte * ts_ajouter_contexte(table_symb  table, char *context_name){
   // sinon on cree le contexte et on l'initialise
   context->next = calloc(1,sizeof(contexte));
   context = context->next;
-  strcpy(context->name,context_name);
+  snprintf(context->name, sizeof(context->name), "%s", context_name);
   context->liste_symbole = NULL;
   context->next = NULL;
   return context;
@@ -156,7 +156,7 @@ symbole * ts_ajouter_identificateur(table_symb  table, char *context_name, char 
   // La liste de symbole est vide
   if (context->liste_symbole == NULL){
     symbole * symb = (context->liste_symbole = calloc(1, sizeof(symbole)));
-    strcpy(symb->id, id);
+    snprintf(symb->id, sizeof(symb->id), "%s", id);
     symb->type = type;
     symb->size = size;
     symb->next = NULL;
@@ -177,7 +177,7 @@ symbole * ts_ajouter_identificateur(table_symb  table, char *context_name, char 
 
   symb = prev;
   symb = (symb->next = calloc(1, sizeof(symbole)));
-  strcpy(symb->id, id);
+  snprintf(symb->id, sizeof(symb->id), "%s", id);
   symb->type = type;
   symb->size = size;
   symb->next = NULL;
@@ -185,6 +185,12 @@ symbole * ts_ajouter_identificateur(table_symb  table, char *context_name, char 
   return symb;
 }
 
+
+/* concatène `texte` à `buffer` sans dépasser `taille` octets */
+static void ajouter(char *buffer, size_t taille, const char *texte){
+  size_t longueur = strlen(buffer);
+  snprintf(buffer + longueur, taille - longueur, "%s", texte);
+}
 
 /*
  * FUNCTION: ts_print
@@ -221,7 +227,7 @@ void print_liste_symbole(symbole * symb, int size){
     int center_l = taille+(int)strlen(str_field[i])/2;
     int center_r = taille-(int)strlen(str_field[i])/2;
     snprintf(temp, sizeof(temp), BR "%*s" RB "%*s|", center_l, str_field[i] , center_r, "");
-    strcat(buffer,temp);
+    ajouter(buffer, sizeof(buffer), temp);
   }
   
   //On retranche 4*(strlen(BR)+strlen(RB)) pour prendre en compte les ANSI Escape Sequences 
@@ -251,10 +257,10 @@ void print_liste_symbole(symbole * symb, int size){
       break;
     }
     buffer[0] = '\0';
-    snprintf(temp, sizeof(temp), "%*s%*s|", center_l, symb->id, center_r, ""); strcat(buffer,temp);
-    snprintf(temp, sizeof(temp), "%*s%*s|", 2*taille-1, str_type[type],1 ,""); strcat(buffer,temp);
-    snprintf(temp, sizeof(temp), "%*d%*s|", 2*taille-1, symb->adr,1 ,""); strcat(buffer,temp);
-    snprintf(temp, sizeof(temp), "%*d%*s|", 2*taille-1, symb->size,1 ,""); strcat(buffer,temp);
+    snprintf(temp, sizeof(temp), "%*s%*s|", center_l, symb->id, center_r, ""); ajouter(buffer, sizeof(buffer), temp);
+    snprintf(temp, sizeof(temp), "%*s%*s|", 2*taille-1, str_type[type],1 ,""); ajouter(buffer, sizeof(buffer), temp);
+    snprintf(temp, sizeof(temp), "%*d%*s|", 2*taille-1, symb->adr,1 ,""); ajouter(buffer, sizeof(buffer), temp);
+    snprintf(temp, sizeof(temp), "%*d%*s|", 2*taille-1, symb->size,1 ,""); ajouter(buffer, sizeof(buffer), temp);
     printf(TAB "%s\n%s|%s\n", line, TAB, buffer);
     symb = symb->next;
     }
