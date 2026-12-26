@@ -1,0 +1,22 @@
+// Affiche les nombres premiers inférieurs ou égaux à n
+VAR n
+
+PROGRAMME()
+VAR i <- 2, d, premier
+DEBUT
+	n <- LIRE()
+	TQ i <= n FAIRE
+	   premier <- VRAI
+	   d <- 2
+	   TQ d * d <= i ET premier FAIRE
+	      SI i % d = 0 ALORS
+	         premier <- FAUX
+	      FSI
+	      d <- d + 1
+	   FTQ
+	   SI premier ALORS
+	      ECRIRE(i)
+	   FSI
+	   i <- i + 1
+	FTQ
+FIN

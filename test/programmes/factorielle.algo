@@ -1,0 +1,11 @@
+// Calcule n! pour un entier n lu en entrée
+PROGRAMME()
+VAR n, resultat <- 1
+DEBUT
+	n <- LIRE()
+	TQ n > 1 FAIRE
+	   resultat <- resultat * n
+	   n <- n - 1
+	FTQ
+	ECRIRE(resultat)
+FIN

@@ -1,0 +1,13 @@
+// Algorithme d'Euclide
+PROGRAMME()
+VAR a, b, reste
+DEBUT
+	a <- LIRE()
+	b <- LIRE()
+	TQ b != 0 FAIRE
+	   reste <- a % b
+	   a <- b
+	   b <- reste
+	FTQ
+	ECRIRE(a)
+FIN

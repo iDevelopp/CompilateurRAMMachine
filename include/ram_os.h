@@ -8,4 +8,11 @@
 
 #define RAM_OS_EMPILER_ADR     16
 
+/* pile des calculs intermédiaires : R[33] à R[64] */
+#define RAM_OS_STK_BASE        32
+#define RAM_OS_STK_MAX         32
+
+/* première adresse des variables, juste après la pile */
+#define RAM_OS_VAR_BASE        65
+
 #endif

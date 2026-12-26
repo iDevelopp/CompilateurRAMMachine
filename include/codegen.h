@@ -1,13 +1,15 @@
 #ifndef CODEGEN_H
 #define CODEGEN_H
 
+#include <stdio.h>
+
 #include "asa.h"
-#include "ram_os.h"
 
-extern FILE * exefile;
+/* Génère le code du programme en mémoire. L'arbre doit avoir été validé par
+ * semantic(). Retourne 0, ou 1 si une expression déborde de la pile. */
+int codegen(const asa *p, const char *srcname);
 
-void codegen(asa *p);
+void ecrire_code(FILE *sortie);
+void liberer_code(void);
 
-void codeNB(asa * p);
-void codeOP(asa * p);
 #endif

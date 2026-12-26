@@ -1,234 +1,230 @@
+%require "3.6"
+
+%code requires {
+  #include "asa.h"
+}
+
 %{
   #include <stdio.h>
-  #include <ctype.h>
   #include <string.h>
 
   #include "asa.h"
-  #include "semantic.h"
   #include "codegen.h"
+  #include "semantic.h"
 
-  extern int yylex();
-  static void print_file_error(char * s, char *errmsg);
+  extern int yylex(void);
+  extern int yylex_destroy(void);
+  extern FILE *yyin;
 
-  table_symb TABLE_SYMBOLES = NULL;
-  struct asa * ARBRE_ABSTRAIT = NULL;
+  void yyerror(const char *s);
 
-  void yyerror(const char * s);
-
-  char srcname[64];
-  char exename[64] = "a.out";
-  FILE * exefile;
+  static asa *ARBRE_ABSTRAIT = NULL;
+  static const char *srcname;
 %}
 
-//union pour associer les différents types pour constuire la structure d'arbre syntaxique
-
+/* associe les différents types pour construire l'arbre syntaxique */
 %union{
   int nb;
-  char id[32];
-  struct asa* arbre;
- };
+  char id[ASA_ID_MAX];
+  struct asa *arbre;
+}
 
 %define parse.error verbose
 %locations
 
-//Définitions des tokens associés aux lexèmes de notre analyseur lexical (flex)
-%token <nb> NB
-%token <id> ID
+/* Tokens associés aux lexèmes de l'analyseur lexical (flex) */
+%token <nb> NB "nombre"
+%token <id> ID "identificateur"
 %token DEBUT FIN VAR
 %token SI ALORS SINON FSI TQ FAIRE FTQ
 %token FLECHE "<-"
-%right FLECHE
-%token ALGO
-%token INF_EQ
-%token SUP_EQ
-%token PROGRAMME
-%token B_TRUE B_FALSE
-%token LIRE
-%token ECRIRE
+%token ALGO PROGRAMME
+%token INF_EQ "<=" SUP_EQ ">=" DIFT "!="
+%token B_TRUE "VRAI" B_FALSE "FAUX"
+%token LIRE ECRIRE
+%token ET OU NON
+%token '\n' "fin de ligne"
 
-//Directive pour déclarer les types associés aux règles de grammaire pour notre analyse syntaxique
-%type <arbre> PROGRAMME_ALGO
-%type <arbre> PROG
-%type <arbre> EXP
-%type <arbre> DECLA_VAR
-%type <arbre> LIST_DECLA_VAR
-%type <arbre> LIST_ID
-%type <arbre> LIST_INSTS
-%type <arbre> L_PARAM
-%type <arbre> AFFECTATION
-%type <arbre> DECLA_FCT
-%type <arbre> DECLA_GBL
-%type <arbre> INST
-%type <arbre> COND
-%type <arbre> BOUCLE
+%type <arbre> PROG EXP DECLA_VAR LIST_DECLA_VAR LIST_ID ITEM_ID LIST_INSTS
+%type <arbre> L_PARAM LIST_PARAM AFFECTATION DECLA_FCT LIST_FCT INST COND BOUCLE
 
+/* libère les sous-arbres abandonnés après une erreur de syntaxe */
+%destructor { free_asa($$); } <arbre>
 
-//Définition de la priorité des opérateurs pour éviter les ambiguïtés dans la grammaire
+/* Priorités, de la plus faible à la plus forte */
+%left OU
+%left ET
+%precedence NON
+%nonassoc '<' '>' '=' "<=" ">=" "!="
 %left '+' '-'
 %left '*' '/' '%'
-%left '(' ')'
-%left INF_EQ SUP_EQ DIFT '<' '>' 
-%left ET OU NON
 
-
-//Directive de départ (non-terminal)
 %start PROGRAMME_ALGO
 
 %%
 
-
-
-PROGRAMME_ALGO :
-DECLA_GBL             
-PROG                  { $$ = creer_noeudPROGAlgo($1, $2); }
+PROGRAMME_ALGO:
+  EOP LIST_DECLA_VAR LIST_FCT PROG { ARBRE_ABSTRAIT = creer_noeudPROGAlgo($2, $3, $4); }
 ;
 
-PROG :
- PROGRAMME '(' ')' SEP
- LIST_DECLA_VAR
-DEBUT SEP
-   LIST_INSTS       
-FIN EOP                     {$$=creer_noeudFCT("PROGRAMME", NULL, $5, $8); semantic($$); codegen($$);}
+PROG:
+  PROGRAMME '(' ')' SEP
+  LIST_DECLA_VAR
+  DEBUT SEP
+  LIST_INSTS
+  FIN EOP                 { $$ = creer_noeudFCT("PROGRAMME", NULL, $5, $8, @1.first_line); }
 ;
 
-//Règle définissant la séparation de lignes du fichier (pas d'action ou de structure liée)
-SEP: '\n'                {  }
-| SEP '\n'               {  }
+/* Une ou plusieurs fins de ligne */
+SEP: '\n'
+| SEP '\n'
 ;
 
-//Règle définissant la fin du programme (ex: programme vide ou finissant par \n)
-EOP: %empty              {  }
-| SEP                    {  }
+/* Fins de ligne facultatives */
+EOP: %empty
+| SEP
 ;
 
-
-L_PARAM: %empty         { $$ = NULL;}
-| LIST_ID               { $$ = $1;}
+LIST_FCT: %empty          { $$ = NULL; }
+| DECLA_FCT LIST_FCT      { $$ = creer_noeudLIST_INSTS($1, $2, @1.first_line); }
 ;
 
-//Règle définissant la déclaration d'une fonction ou d'une variable globale
-DECLA_GBL: %empty       { $$ = NULL;}
-|DECLA_VAR DECLA_GBL    { $$ = creer_noeudDECLA_VAR($1, $2, NULL);}
-|DECLA_FCT DECLA_GBL    { $$ = creer_noeudDECLA_VAR($1, $2, NULL);}
+DECLA_FCT:
+  ALGO ID '(' L_PARAM ')' SEP
+  LIST_DECLA_VAR
+  DEBUT SEP
+  LIST_INSTS
+  FIN SEP                 { $$ = creer_noeudFCT($2, $4, $7, $10, @1.first_line); }
 ;
 
-//Règle définissant la déclaration d'une fonction
-DECLA_FCT: 
-ALGO ID '(' L_PARAM ')' SEP    
-LIST_DECLA_VAR                      
-DEBUT SEP
-  LIST_INSTS                    
-FIN SEP                    {$$ =creer_noeudFCT($2, $4, $7, $10);}
+L_PARAM: %empty           { $$ = NULL; }
+| LIST_PARAM
 ;
 
-//Règle définissant une liste de déclarations de plusieurs variables
-LIST_DECLA_VAR: %empty       {$$=NULL;}
-| DECLA_VAR  LIST_DECLA_VAR  {$$=creer_noeudDECLA_VAR($1, $2, NULL);}
+LIST_PARAM: ID            { $$ = creer_noeudDECLA_VAR(creer_feuilleID($1, @1.first_line), NULL, NULL, @1.first_line); }
+| ID ',' LIST_PARAM       { $$ = creer_noeudDECLA_VAR(creer_feuilleID($1, @1.first_line), NULL, $3, @1.first_line); }
 ;
 
-//Règle définissant la déclaration de variables
-DECLA_VAR:
- VAR LIST_ID SEP { $$=$2; print_asa($$);}
+LIST_DECLA_VAR: %empty    { $$ = NULL; }
+| DECLA_VAR LIST_DECLA_VAR { $$ = concat_DECLA_VAR($1, $2); }
 ;
 
-//Règle définissant une liste d'idenficateurs dans une déclaration (ex : VAR toto, titi, tutu...)
-LIST_ID: ID                 { $$ = creer_noeudDECLA_VAR(creer_feuilleID($1), NULL, NULL);}
-| ID ',' LIST_ID            { $$ = creer_noeudDECLA_VAR(creer_feuilleID($1), NULL, $3);}
-| ID "<-" EXP               { $$ = creer_noeudDECLA_VAR(creer_feuilleID($1), $3, NULL);}
-| ID "<-" EXP ',' LIST_ID   { $$ = creer_noeudDECLA_VAR(creer_feuilleID($1),$3,$5);}
+DECLA_VAR: VAR LIST_ID SEP { $$ = $2; }
 ;
 
-/*
-Règle définissant une liste d'instructions
-La récursivité permet une COND, une BOUCLE ou une INST (INSTRUCTION) d'apparaitre dans une autre.
-*/
-LIST_INSTS: INST SEP           { $$ = creer_noeudLIST_INSTS($1, NULL);}
-| INST SEP LIST_INSTS          { $$ = creer_noeudLIST_INSTS($1, $3);}
+/* Une déclaration (ex : VAR toto, titi <- 3, tutu) */
+LIST_ID: ITEM_ID
+| ITEM_ID ',' LIST_ID     { $$ = concat_DECLA_VAR($1, $3); }
 ;
 
-INST: EXP SEP {print_asa($1);}
-| BOUCLE 
-| COND 
+ITEM_ID: ID               { $$ = creer_noeudDECLA_VAR(creer_feuilleID($1, @1.first_line), NULL, NULL, @1.first_line); }
+| ID "<-" EXP             { $$ = creer_noeudDECLA_VAR(creer_feuilleID($1, @1.first_line), $3, NULL, @1.first_line); }
+;
+
+/* La récursivité permet d'imbriquer conditions et boucles */
+LIST_INSTS: INST SEP      { $$ = creer_noeudLIST_INSTS($1, NULL, @1.first_line); }
+| INST SEP LIST_INSTS     { $$ = creer_noeudLIST_INSTS($1, $3, @1.first_line); }
+;
+
+INST: EXP
+| BOUCLE
+| COND
 | AFFECTATION
+| ECRIRE '(' EXP ')'      { $$ = creer_noeudECRIRE($3, @1.first_line); }
 ;
 
-// À prévoir: autres types de boucles (Pour, Do While etc...) code évolutif dans asa.h
-BOUCLE: TQ EXP FAIRE 
-LIST_INSTS 
-FTQ {$$ = creer_noeudBOUCLE(typeTQ,$2,$4);}
+BOUCLE:
+  TQ EXP FAIRE EOP LIST_INSTS FTQ { $$ = creer_noeudBOUCLE($2, $5, @1.first_line); }
 ;
 
-COND: SI EXP ALORS LIST_INSTS SINON LIST_INSTS FSI {$$ = creer_noeudCOND($2,$4,$6);}
-|SI EXP ALORS LIST_INSTS FSI {$$ = creer_noeudCOND($2,$4,NULL);}
+COND:
+  SI EXP ALORS EOP LIST_INSTS FSI { $$ = creer_noeudCOND($2, $5, NULL, @1.first_line); }
+| SI EXP ALORS EOP LIST_INSTS SINON EOP LIST_INSTS FSI
+                          { $$ = creer_noeudCOND($2, $5, $8, @1.first_line); }
 ;
 
-// Règle définissant l'affectation qui associe une expression à un identificateur
+/* a <- b <- 3 affecte 3 à b puis à a */
 AFFECTATION:
-ID "<-" EXP SEP          { $$ = creer_noeudAFFEC(creer_feuilleID($1),NULL);}
-| ID "<-" AFFECTATION    { $$ = creer_noeudAFFEC(creer_feuilleID($1),$3);}
+  ID "<-" EXP             { $$ = creer_noeudAFFEC(creer_feuilleID($1, @1.first_line), $3, @1.first_line); }
+| ID "<-" AFFECTATION     { $$ = creer_noeudAFFEC(creer_feuilleID($1, @1.first_line), $3, @1.first_line); }
 ;
 
-EXP : NB                 { $$ = creer_feuilleNB($1); }
-| EXP '+' EXP            { $$ = creer_noeudOP('+', $1, $3); }
-| EXP '-' EXP            { $$ = creer_noeudOP('-', $1, $3); }
-| EXP '*' EXP            { $$ = creer_noeudOP('*', $1, $3); }
-| EXP '/' EXP            { $$ = creer_noeudOP('/', $1, $3); }
-| EXP '%' EXP            { $$ = creer_noeudOP('%', $1, $3); }
-| EXP '<' EXP            { $$ = creer_noeudOP('<', $1, $3); }
-| EXP '>' EXP            { $$ = creer_noeudOP('>', $1, $3); }
-| EXP INF_EQ EXP         { $$ = creer_noeudCMP("<=", $1, $3); }
-| EXP SUP_EQ EXP         { $$ = creer_noeudCMP(">=", $1, $3); }
-| EXP DIFT EXP           { $$ = creer_noeudCMP("!=", $1, $3); }
-| EXP ET EXP             { $$ = creer_noeudOPL("&&", $1, $3); }
-| EXP OU EXP             { $$ = creer_noeudOPL("||", $1, $3); }
-| NON EXP                { $$ = creer_noeudOPL('!', $2, NULL); }
-| '(' EXP ')'            { $$ = $2;  }
-| ID                     { $$ = creer_feuilleID($1); }
-| B_TRUE                 { $$ = creer_feuilleBOOL(1);}
-| B_FALSE                { $$ = creer_feuilleBOOL(0);}
-| LIRE                   { pass(); }
-| ECRIRE                 { pass(); }
+EXP: NB                   { $$ = creer_feuilleNB($1, @1.first_line); }
+| B_TRUE                  { $$ = creer_feuilleBOOL(1, @1.first_line); }
+| B_FALSE                 { $$ = creer_feuilleBOOL(0, @1.first_line); }
+| ID                      { $$ = creer_feuilleID($1, @1.first_line); }
+| LIRE '(' ')'            { $$ = creer_feuilleLIRE(@1.first_line); }
+| '(' EXP ')'             { $$ = $2; }
+| EXP '+' EXP             { $$ = creer_noeudOP('+', $1, $3, @2.first_line); }
+| EXP '-' EXP             { $$ = creer_noeudOP('-', $1, $3, @2.first_line); }
+| EXP '*' EXP             { $$ = creer_noeudOP('*', $1, $3, @2.first_line); }
+| EXP '/' EXP             { $$ = creer_noeudOP('/', $1, $3, @2.first_line); }
+| EXP '%' EXP             { $$ = creer_noeudOP('%', $1, $3, @2.first_line); }
+| EXP '<' EXP             { $$ = creer_noeudCMP(typeINF, $1, $3, @2.first_line); }
+| EXP '>' EXP             { $$ = creer_noeudCMP(typeSUP, $1, $3, @2.first_line); }
+| EXP '=' EXP             { $$ = creer_noeudCMP(typeEGAL, $1, $3, @2.first_line); }
+| EXP "<=" EXP            { $$ = creer_noeudCMP(typeINF_EQ, $1, $3, @2.first_line); }
+| EXP ">=" EXP            { $$ = creer_noeudCMP(typeSUP_EQ, $1, $3, @2.first_line); }
+| EXP "!=" EXP            { $$ = creer_noeudCMP(typeDIFT, $1, $3, @2.first_line); }
+| EXP ET EXP              { $$ = creer_noeudOPL(typeET, $1, $3, @2.first_line); }
+| EXP OU EXP              { $$ = creer_noeudOPL(typeOU, $1, $3, @2.first_line); }
+| NON EXP                 { $$ = creer_noeudOPL(typeNON, $2, NULL, @1.first_line); }
 ;
-
-
-
 
 %%
 
-int main( int argc, char * argv[] ) {
-  extern FILE *yyin;
+void yyerror(const char *s) {
+  fprintf(stderr, "%s:%d:%d: %s\n", srcname, yylloc.first_line, yylloc.first_column, s);
+}
 
-  if (argc > 1){
-    strcpy(srcname, argv[1]);
-    if ( (yyin = fopen(srcname,"r"))==NULL ){
-      char errmsg[256];
-      sprintf(errmsg,"fichier \x1b[1m\x1b[33m' %s '\x1b[0m introuvable",srcname);
-      print_file_error(argv[0],errmsg);
-      exit(1);
-    }
-  }  else {
-    print_file_error(argv[0],"aucun fichier en entree");
-    exit(1);
+static int usage(const char *prog) {
+  fprintf(stderr, "usage : %s [--asa] source.algo [sortie.ram]\n", prog);
+  return EXIT_FAILURE;
+}
+
+/* analyse, vérifie puis génère : rien n'est écrit en cas d'erreur */
+static int compiler(const char *exename, int afficher_asa) {
+  int ok = 0;
+  FILE *sortie;
+
+  if (yyparse() != 0) return 0;
+  if (afficher_asa) print_asa(ARBRE_ABSTRAIT, 0);
+  if (semantic(ARBRE_ABSTRAIT, srcname) != 0) return 0;
+  if (codegen(ARBRE_ABSTRAIT, srcname) != 0) return 0;
+
+  sortie = fopen(exename, "w");
+  if (sortie == NULL) {
+    perror(exename);
+    return 0;
   }
-  if (argc == 3){
-    strcpy(exename, argv[2]);
+  ecrire_code(sortie);
+  ok = ferror(sortie) == 0;
+  if (fclose(sortie) != 0) ok = 0;
+  return ok;
+}
+
+int main(int argc, char *argv[]) {
+  const char *exename = "a.ram";
+  int arg = 1, afficher_asa = 0, ok;
+
+  if (arg < argc && strcmp(argv[arg], "--asa") == 0) {
+    afficher_asa = 1;
+    arg++;
   }
-  exefile = fopen(exename,"w");
-  TABLE_SYMBOLES = ts_init_table("global");
-  yyparse();
+  if (argc - arg < 1 || argc - arg > 2) return usage(argv[0]);
+  srcname = argv[arg];
+  if (argc - arg == 2) exename = argv[arg + 1];
+
+  yyin = fopen(srcname, "r");
+  if (yyin == NULL) {
+    perror(srcname);
+    return EXIT_FAILURE;
+  }
+  ok = compiler(exename, afficher_asa);
+
   fclose(yyin);
-}
-
-
-
-static void print_file_error(char * prog, char *errmsg){
-  fprintf(stderr,
-	  "\x1b[1m%s:\x1b[0m \x1b[31m\x1b[1merreur fatale:\x1b[0m %s\nechec de la compilation\n",
-	  prog, errmsg);
-}
-
-void yyerror(const char * s)
-{
-  fprintf(stderr, "\x1b[1m%s:%d:%d:\x1b[0m %s\n", srcname, yylloc.first_line, yylloc.first_column, s);
-  exit(0);
+  yylex_destroy();
+  free_asa(ARBRE_ABSTRAIT);
+  liberer_code();
+  return ok ? EXIT_SUCCESS : EXIT_FAILURE;
 }
